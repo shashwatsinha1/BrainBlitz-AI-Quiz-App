@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrainBlitz — AI-Powered Quizzes</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="navbar">
+    <div class="nav-inner">
+      <div class="logo">Brain<span>Blitz</span></div>
+      <div class="nav-links">
+        <a href="#leaderboard-section">Leaderboard</a>
+        <a href="#how-it-works">How it works</a>
+        <button class="nav-cta" onclick="scrollToSetup()">Start Quiz</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-bg">
+      <div class="orb orb1"></div>
+      <div class="orb orb2"></div>
+      <div class="orb orb3"></div>
+    </div>
+    <div class="hero-content">
+      <div class="hero-tag">Smart Quiz Engine</div>
+      <h1 class="hero-title">Test Your Mind.<br/><em>On Any Topic.</em></h1>
+      <p class="hero-sub">Enter any subject — history, code, pop culture, science — and our AI crafts a fresh set of intelligent questions just for you.</p>
+      <button class="btn-hero" onclick="scrollToSetup()">Create My Quiz →</button>
+    </div>
+    <div class="hero-stats">
+      <div class="stat"><span class="stat-num" id="total-quizzes">—</span><span class="stat-label">Quizzes taken</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat"><span class="stat-num">∞</span><span class="stat-label">Unique topics</span></div>
+      <div class="stat-divider"></div>
+      <div class="stat"><span class="stat-num">10</span><span class="stat-label">Max questions</span></div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="how-it-works" id="how-it-works">
+    <div class="container">
+      <div class="section-label">How it works</div>
+      <h2 class="section-title">Three steps to brilliance</h2>
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num">01</div>
+          <h3>Choose your topic</h3>
+          <p>Type anything — from quantum physics to 90s cartoons. The more specific, the better.</p>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step-card">
+          <div class="step-num">02</div>
+          <h3>AI generates questions</h3>
+          <p>Our backend uses a powerful AI model to craft unique, well-phrased multiple-choice questions tailored to your topic.</p>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step-card">
+          <div class="step-num">03</div>
+          <h3>Play & compete</h3>
+          <p>Answer against the clock, earn a score, and climb the live leaderboard.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETUP SECTION -->
+  <section class="setup-section" id="setup-section">
+    <div class="container">
+      <div class="section-label">Build your quiz</div>
+      <h2 class="section-title">What will you master today?</h2>
+
+      <div class="setup-card">
+        <!-- Topic -->
+        <div class="setup-field full-width">
+          <label>Topic <span class="required">*</span></label>
+          <div class="topic-input-wrap">
+            <input type="text" id="topic-input" placeholder="e.g. Renaissance art, JavaScript promises, Ancient Rome…" maxlength="100" />
+            <div class="topic-chips">
+              <button class="chip" onclick="setTopic('World History')">World History</button>
+              <button class="chip" onclick="setTopic('JavaScript')">JavaScript</button>
+              <button class="chip" onclick="setTopic('Space Exploration')">Space</button>
+              <button class="chip" onclick="setTopic('Classic Literature')">Literature</button>
+              <button class="chip" onclick="setTopic('Human Biology')">Biology</button>
+              <button class="chip" onclick="setTopic('Cricket')">Cricket</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="setup-row">
+          <!-- Questions -->
+          <div class="setup-field">
+            <label>Questions</label>
+            <div class="option-pills" id="q-count-group">
+              <button class="pill" data-val="5" onclick="selectPill('q-count-group', this, '5')">5</button>
+              <button class="pill active" data-val="10" onclick="selectPill('q-count-group', this, '10')">10</button>
+              <button class="pill" data-val="15" onclick="selectPill('q-count-group', this, '15')">15</button>
+            </div>
+          </div>
+
+          <!-- Difficulty -->
+          <div class="setup-field">
+            <label>Difficulty</label>
+            <div class="option-pills" id="diff-group">
+              <button class="pill" data-val="easy" onclick="selectPill('diff-group', this, 'easy')">Easy</button>
+              <button class="pill active" data-val="medium" onclick="selectPill('diff-group', this, 'medium')">Medium</button>
+              <button class="pill" data-val="hard" onclick="selectPill('diff-group', this, 'hard')">Hard</button>
+            </div>
+          </div>
+
+          <!-- Timer -->
+          <div class="setup-field">
+            <label>Time per question</label>
+            <div class="option-pills" id="timer-group">
+              <button class="pill" data-val="0" onclick="selectPill('timer-group', this, '0')">None</button>
+              <button class="pill" data-val="15" onclick="selectPill('timer-group', this, '15')">15s</button>
+              <button class="pill active" data-val="30" onclick="selectPill('timer-group', this, '30')">30s</button>
+              <button class="pill" data-val="60" onclick="selectPill('timer-group', this, '60')">60s</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Name -->
+        <div class="setup-field full-width">
+          <label>Your name <span class="muted-label">(for leaderboard)</span></label>
+          <input type="text" id="player-name" placeholder="Anonymous Champion" maxlength="30" />
+        </div>
+
+        <div class="setup-error" id="setup-error" style="display:none"></div>
+
+        <div class="setup-cta">
+          <button class="btn-primary" id="generate-btn" onclick="generateQuiz()">
+            <span class="btn-text">Generate Quiz</span>
+            <span class="btn-arrow">→</span>
+          </button>
+          <p class="setup-note">Fresh AI-generated questions every time</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOADING OVERLAY -->
+  <div class="loading-overlay" id="loading-overlay" style="display:none">
+    <div class="loading-card">
+      <div class="loading-spinner">
+        <svg viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="25" cy="25" r="20" fill="none" stroke-width="4" stroke-linecap="round" class="spinner-circle"/>
+        </svg>
+      </div>
+      <p class="loading-title">Forging your quiz…</p>
+      <p class="loading-sub" id="loading-sub">Generating your questions, please wait…</p>
+      <div class="loading-dots"><span></span><span></span><span></span></div>
+    </div>
+  </div>
+
+  <!-- QUIZ MODAL -->
+  <div class="quiz-overlay" id="quiz-overlay" style="display:none">
+    <div class="quiz-modal">
+      <!-- Header -->
+      <div class="quiz-header">
+        <div class="quiz-meta-left">
+          <div class="quiz-topic-badge" id="quiz-topic-badge">Topic</div>
+          <div class="quiz-diff-badge" id="quiz-diff-badge">Medium</div>
+        </div>
+        <div class="quiz-timer-wrap" id="quiz-timer-wrap" style="display:none">
+          <svg class="timer-ring" viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="18" fill="none" stroke-width="3" class="ring-bg"/>
+            <circle cx="22" cy="22" r="18" fill="none" stroke-width="3" class="ring-fill" id="timer-ring-fill"/>
+          </svg>
+          <span class="timer-num" id="timer-num">30</span>
+        </div>
+        <button class="quit-btn" onclick="confirmQuit()">✕ Quit</button>
+      </div>
+
+      <!-- Progress -->
+      <div class="quiz-progress">
+        <div class="progress-text">
+          <span id="q-current">1</span> / <span id="q-total">10</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <div class="score-live"><span id="live-score">0</span> pts</div>
+      </div>
+
+      <!-- Question -->
+      <div class="question-area">
+        <div class="q-number" id="q-number">Question 1</div>
+        <div class="q-text" id="q-text">Loading question…</div>
+      </div>
+
+      <!-- Options -->
+      <div class="options-grid" id="options-grid"></div>
+
+      <!-- Explanation -->
+      <div class="explanation-panel" id="explanation-panel" style="display:none">
+        <div class="explanation-icon">💡</div>
+        <div class="explanation-text" id="explanation-text"></div>
+      </div>
+
+      <!-- Footer -->
+      <div class="quiz-footer">
+        <div class="quiz-score-mini">Score: <strong id="score-mini">0</strong></div>
+        <button class="btn-next" id="next-btn" style="display:none" onclick="nextQuestion()">
+          Next <span>→</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS SECTION -->
+  <div class="results-overlay" id="results-overlay" style="display:none">
+    <div class="results-modal">
+      <div class="results-header">
+        <div class="results-emoji" id="results-emoji">🎉</div>
+        <h2 class="results-title" id="results-title">Quiz Complete!</h2>
+        <p class="results-subtitle" id="results-subtitle">Great effort!</p>
+      </div>
+
+      <div class="results-score-ring">
+        <svg viewBox="0 0 120 120" class="score-svg">
+          <circle cx="60" cy="60" r="50" fill="none" stroke-width="8" class="score-ring-bg"/>
+          <circle cx="60" cy="60" r="50" fill="none" stroke-width="8" class="score-ring-fill" id="score-ring-fill"/>
+        </svg>
+        <div class="score-center">
+          <div class="score-pct" id="score-pct">0%</div>
+          <div class="score-label-sm">score</div>
+        </div>
+      </div>
+
+      <div class="results-stats">
+        <div class="rstat"><div class="rstat-val" id="rstat-correct">0</div><div class="rstat-label">Correct</div></div>
+        <div class="rstat"><div class="rstat-val" id="rstat-wrong">0</div><div class="rstat-label">Wrong</div></div>
+        <div class="rstat"><div class="rstat-val" id="rstat-streak">0</div><div class="rstat-label">Best Streak</div></div>
+        <div class="rstat"><div class="rstat-val" id="rstat-time">0s</div><div class="rstat-label">Avg Time</div></div>
+      </div>
+
+      <!-- Review -->
+      <div class="review-section">
+        <h3 class="review-heading">Question Review</h3>
+        <div id="review-list"></div>
+      </div>
+
+      <div class="results-actions">
+        <button class="btn-secondary" onclick="newQuiz()">New Quiz</button>
+        <button class="btn-primary" onclick="retryQuiz()">Retry Topic</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEADERBOARD -->
+  <section class="leaderboard-section" id="leaderboard-section">
+    <div class="container">
+      <div class="section-label">Hall of Fame</div>
+      <h2 class="section-title">Leaderboard</h2>
+      <div class="leaderboard-card">
+        <div class="lb-tabs">
+          <button class="lb-tab active" onclick="switchLbTab('all', this)">All Time</button>
+          <button class="lb-tab" onclick="switchLbTab('today', this)">Today</button>
+        </div>
+        <div id="leaderboard-list" class="lb-list">
+          <div class="lb-empty">No scores yet — be the first!</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-logo">Brain<span>Blitz</span></div>
+      <p>Built with Node.js, Express & Gemini AI · Designed & developed by Shashwat Sinha</p>
+    </div>
+  </footer>
+
+  <!-- ABOUT SECTION -->
+  <section class="about-section" id="about-section">
+    <div class="container">
+      <div class="section-label">About this project</div>
+      <h2 class="section-title">How I built BrainBlitz</h2>
+      <div class="about-grid">
+        <div class="about-card">
+          <div class="about-icon">🖥️</div>
+          <h3>Backend</h3>
+          <p>Built with Node.js and Express. The server handles API calls, validates responses, and sanitizes all quiz data before sending it to the frontend.</p>
+        </div>
+        <div class="about-card">
+          <div class="about-icon">🎨</div>
+          <h3>Frontend</h3>
+          <p>Pure HTML, CSS and vanilla JavaScript — no frameworks. Includes a live timer, score tracking, streak counter, and localStorage leaderboard.</p>
+        </div>
+        <div class="about-card">
+          <div class="about-icon">🤖</div>
+          <h3>AI Integration</h3>
+          <p>Uses the Gemini API to dynamically generate MCQs on any topic. Includes prompt engineering, JSON validation, and error handling for reliable output.</p>
+        </div>
+        <div class="about-card">
+          <div class="about-icon">⚙️</div>
+          <h3>Features</h3>
+          <p>Adjustable question count, difficulty levels, per-question timer, answer explanations, result review, and a persistent leaderboard.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
