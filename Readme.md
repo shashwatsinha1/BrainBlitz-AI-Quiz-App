@@ -29,7 +29,7 @@ Online_Quiz_System/
 ├── app.js          # Frontend quiz logic (timer, scoring, UI)
 ├── index.html      # Main HTML page
 ├── style.css       # All styles
-├── .env            # API key (not committed)
+├── .env   
 └── package.json
 ```
 
