@@ -18,13 +18,31 @@ let playerName   = '';
 // pill state
 const pillState = { 'q-count-group': '10', 'diff-group': 'medium', 'timer-group': '30' };
 
-// leaderboard stored in localStorage
-function getLeaderboard() {
+// leaderboard stored in Firebase, with localStorage fallback while Firebase is being configured
+function getLocalLeaderboard() {
   try { return JSON.parse(localStorage.getItem('qf_leaderboard') || '[]'); }
   catch { return []; }
 }
-function saveLeaderboard(lb) {
+function saveLocalLeaderboard(lb) {
   localStorage.setItem('qf_leaderboard', JSON.stringify(lb));
+}
+
+async function getLeaderboard(tab = 'all', limit = 10) {
+  try {
+    const res = await fetch(`/api/leaderboard?tab=${encodeURIComponent(tab)}&limit=${limit}`);
+    if (!res.ok) throw new Error('Firebase leaderboard unavailable');
+    return await res.json();
+  } catch {
+    let entries = getLocalLeaderboard();
+
+    if (tab === 'today') {
+      const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+      entries = entries.filter(e => e.ts >= midnight.getTime());
+    }
+
+    entries.sort((a, b) => b.score - a.score);
+    return { entries: entries.slice(0, limit), total: getLocalLeaderboard().length };
+  }
 }
 
 // ── Init ───────────────────────────────────────────────────────────
@@ -282,7 +300,7 @@ function confirmQuit() {
 }
 
 // ── Finish Quiz ────────────────────────────────────────────────────
-function finishQuiz() {
+async function finishQuiz() {
   stopTimer();
   document.getElementById('quiz-overlay').style.display = 'none';
 
@@ -325,8 +343,8 @@ function finishQuiz() {
   document.getElementById('results-overlay').style.display = 'flex';
 
   // Save to leaderboard
-  saveScore({ name: playerName, score, total, pct, topic: currentTopic, diff: currentDiff });
-  renderLeaderboard(document.querySelector('.lb-tab.active')?.dataset?.tab || 'all');
+  await saveScore({ name: playerName, score, total, pct, topic: currentTopic, diff: currentDiff });
+  await renderLeaderboard(document.querySelector('.lb-tab.active')?.dataset?.tab || 'all');
   updateTotalQuizzes();
 }
 
@@ -433,11 +451,20 @@ function retryQuiz() {
 }
 
 // ── Leaderboard ────────────────────────────────────────────────────
-function saveScore(entry) {
-  const lb = getLeaderboard();
+async function saveScore(entry) {
+  try {
+    const res = await fetch('/api/leaderboard', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(entry)
+    });
+    if (res.ok) return;
+  } catch {}
+
+  const lb = getLocalLeaderboard();
   lb.push({ ...entry, ts: Date.now() });
   lb.sort((a, b) => b.score - a.score);
-  saveLeaderboard(lb.slice(0, 100));
+  saveLocalLeaderboard(lb.slice(0, 100));
 }
 
 function switchLbTab(tab, btn) {
@@ -447,14 +474,9 @@ function switchLbTab(tab, btn) {
   renderLeaderboard(tab);
 }
 
-function renderLeaderboard(tab) {
+async function renderLeaderboard(tab) {
   const list = document.getElementById('leaderboard-list');
-  let entries = getLeaderboard();
-
-  if (tab === 'today') {
-    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
-    entries = entries.filter(e => e.ts >= midnight.getTime());
-  }
+  const { entries } = await getLeaderboard(tab, 10);
 
   if (!entries.length) {
     list.innerHTML = '<div class="lb-empty">No scores yet — be the first!</div>';
@@ -462,7 +484,7 @@ function renderLeaderboard(tab) {
   }
 
   const rankClasses = ['gold', 'silver', 'bronze'];
-  list.innerHTML = entries.slice(0, 10).map((e, i) => `
+  list.innerHTML = entries.map((e, i) => `
     <div class="lb-entry">
       <div class="lb-rank ${rankClasses[i] || ''}">${i + 1}</div>
       <div>
@@ -477,8 +499,9 @@ function renderLeaderboard(tab) {
 }
 
 function updateTotalQuizzes() {
-  const lb = getLeaderboard();
-  document.getElementById('total-quizzes').textContent = lb.length || '—';
+  getLeaderboard('all', 1).then(({ total }) => {
+    document.getElementById('total-quizzes').textContent = total || '—';
+  });
 }
 
 function escHtml(str) {

@@ -2,28 +2,62 @@ require('dotenv').config();
 
 const express = require('express');
 const path    = require('path');
+const admin   = require('firebase-admin');
+const { apiTracker } = require('apitrace-sdk');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
+const APITRACE_API_KEY = process.env.APITRACE_API_KEY?.trim();
+const APITRACE_SERVER_URL = process.env.APITRACE_SERVER_URL || 'https://apitrace-api-f9lq.onrender.com';
+
+// Monitoring is optional. The SDK collects route and timing metadata only; it does
+// not read request bodies, headers, or query strings. Mask client IPs as well.
+if (APITRACE_API_KEY) {
+  try {
+    app.use(apiTracker({
+      apiKey: APITRACE_API_KEY,
+      trackerUrl: APITRACE_SERVER_URL,
+      maskIp: true
+    }));
+  } catch (err) {
+    console.error('ApiTrace monitoring could not start:', err.message);
+  }
+} else {
+  console.warn('APITRACE_API_KEY is not set. ApiTrace monitoring is disabled.');
+}
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 if (!GEMINI_API_KEY) {
   console.error("❌ GEMINI_API_KEY is missing in .env");
-  process.exit(1);
+  console.warn('GEMINI_API_KEY is missing. Quiz generation is disabled until it is configured.');
 }
 
 app.use(express.json());
-app.use(express.static(path.join(__dirname)));
+
+// Expose only the files required by the browser client.
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+app.get('/app.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'app.js'));
+});
+app.get('/style.css', (req, res) => {
+  res.sendFile(path.join(__dirname, 'style.css'));
+});
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
+const db = initFirestore();
+const leaderboardRef = db ? db.collection('leaderboard') : null;
 
 // Try these models in order
 const MODELS = [
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
   'gemini-flash-latest',
-  'gemini-2.5-flash',
-  'gemini-1.5-flash',
-  'gemini-pro',
 ];
 
 // Retry a single model up to 3 times on 503
@@ -67,6 +101,10 @@ async function callGemini(prompt) {
 }
 
 app.post('/api/generate-quiz', async (req, res) => {
+  if (!GEMINI_API_KEY) {
+    return res.status(503).json({ message: 'Quiz generation is not configured.' });
+  }
+
   const { topic, count = 10, difficulty = 'medium' } = req.body;
 
   if (!topic || typeof topic !== 'string' || topic.trim().length === 0) {
@@ -161,7 +199,56 @@ The "answer" field is the zero-based index (0-3) of the correct option.`;
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', hasKey: !!GEMINI_API_KEY });
+  res.json({ status: 'ok', hasKey: !!GEMINI_API_KEY, firebase: !!db });
+});
+
+app.get('/api/leaderboard', async (req, res) => {
+  if (!leaderboardRef) {
+    return res.status(503).json({ message: 'Firebase is not configured.' });
+  }
+
+  const tab = req.query.tab === 'today' ? 'today' : 'all';
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 100);
+
+  try {
+    const snapshot = await leaderboardRef.orderBy('score', 'desc').limit(500).get();
+    let entries = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+    if (tab === 'today') {
+      const midnight = new Date();
+      midnight.setHours(0, 0, 0, 0);
+      entries = entries.filter(entry => Number(entry.ts) >= midnight.getTime());
+    }
+
+    entries.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+
+    res.json({
+      entries: entries.slice(0, limit),
+      total: snapshot.size
+    });
+  } catch (err) {
+    console.error('Firebase leaderboard read error:', err.message);
+    res.status(500).json({ message: 'Failed to load leaderboard.' });
+  }
+});
+
+app.post('/api/leaderboard', async (req, res) => {
+  if (!leaderboardRef) {
+    return res.status(503).json({ message: 'Firebase is not configured.' });
+  }
+
+  const entry = normalizeScoreEntry(req.body);
+  if (!entry) {
+    return res.status(400).json({ message: 'Invalid leaderboard entry.' });
+  }
+
+  try {
+    const doc = await leaderboardRef.add(entry);
+    res.status(201).json({ id: doc.id, ...entry });
+  } catch (err) {
+    console.error('Firebase leaderboard write error:', err.message);
+    res.status(500).json({ message: 'Failed to save leaderboard entry.' });
+  }
 });
 
 app.get('*', (req, res) => {
@@ -180,4 +267,57 @@ function difficultyGuide(diff) {
     hard:   'use nuanced, analytical questions; options should be closely related and require deep knowledge.'
   };
   return guides[diff] || guides.medium;
+}
+
+function initFirestore() {
+  try {
+    const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+
+    if (serviceAccountJson) {
+      admin.initializeApp({
+        credential: admin.credential.cert(JSON.parse(serviceAccountJson))
+      });
+      console.log('Firebase connected with FIREBASE_SERVICE_ACCOUNT.');
+      return admin.firestore();
+    }
+
+    if (projectId && clientEmail && privateKey) {
+      admin.initializeApp({
+        credential: admin.credential.cert({ projectId, clientEmail, privateKey })
+      });
+      console.log('Firebase connected with service account environment variables.');
+      return admin.firestore();
+    }
+
+    console.warn('Firebase is not configured. Leaderboard will use browser localStorage fallback.');
+    return null;
+  } catch (err) {
+    console.error('Firebase initialization failed:', err.message);
+    return null;
+  }
+}
+
+function normalizeScoreEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+
+  const score = Number(entry.score);
+  const total = Number(entry.total);
+  const pct = Number(entry.pct);
+
+  if (!Number.isFinite(score) || score < 0) return null;
+  if (!Number.isFinite(total) || total < 1 || total > 20) return null;
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return null;
+
+  return {
+    name: String(entry.name || 'Anonymous Champion').trim().slice(0, 60),
+    score,
+    total,
+    pct,
+    topic: String(entry.topic || 'General').trim().slice(0, 120),
+    diff: ['easy', 'medium', 'hard'].includes(entry.diff) ? entry.diff : 'medium',
+    ts: Date.now()
+  };
 }
