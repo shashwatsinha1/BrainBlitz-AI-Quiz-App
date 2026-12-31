@@ -67,7 +67,25 @@ async function tryModel(model, prompt) {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                q: { type: 'STRING' },
+                options: { type: 'ARRAY', items: { type: 'STRING' } },
+                answer: { type: 'INTEGER' },
+                explanation: { type: 'STRING' }
+              },
+              required: ['q', 'options', 'answer', 'explanation']
+            }
+          }
+        }
+      })
     });
 
     console.log(`  ${model} attempt ${attempt} → HTTP ${response.status}`);
@@ -138,63 +156,61 @@ Return ONLY a valid JSON array. No markdown, no preamble, no explanation:
 The "answer" field is the zero-based index (0-3) of the correct option.`;
 
   try {
-    const response = await callGemini(prompt);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const response = await callGemini(prompt);
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Gemini API error:', response.status, errorText);
-      return res.status(response.status).json({
-        message: `Gemini API error ${response.status}: ${errorText}`
-      });
-    }
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Gemini API error:', response.status, errorText);
+        return res.status(response.status).json({
+          message: `Gemini API error ${response.status}: ${errorText}`
+        });
+      }
 
-    const data = await response.json();
-    let raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      try {
+        const data = await response.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (typeof raw !== 'string' || raw.length === 0) {
+          throw new Error('empty model response');
+        }
 
-    if (!raw) {
-      return res.status(500).json({ message: 'Empty response from Gemini API.' });
-    }
+        const questions = JSON.parse(raw);
+        if (!Array.isArray(questions) || questions.length !== safeCount) {
+          throw new Error('question list did not match requested count');
+        }
 
-    raw = raw.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
+        const validated = questions.map(q => {
+          if (
+            !q || typeof q.q !== 'string' || !q.q.trim() ||
+            !Array.isArray(q.options) || q.options.length !== 4 ||
+            q.options.some(option => typeof option !== 'string' || !option.trim()) ||
+            !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3 ||
+            typeof q.explanation !== 'string' || !q.explanation.trim()
+          ) {
+            throw new Error('question did not match required schema');
+          }
 
-    let questions;
-    try {
-      questions = JSON.parse(raw);
-    } catch {
-      const match = raw.match(/\[[\s\S]*\]/);
-      if (match) {
-        questions = JSON.parse(match[0]);
-      } else {
-        return res.status(500).json({ message: 'Failed to parse questions from AI response.' });
+          return {
+            q: q.q.trim(),
+            options: q.options.map(option => option.trim()),
+            answer: q.answer,
+            explanation: q.explanation.trim()
+          };
+        });
+
+        return res.json({ questions: validated });
+      } catch (err) {
+        console.warn(`Gemini quiz output was invalid on attempt ${attempt}:`, err.message);
+        if (attempt === 2) {
+          return res.status(502).json({
+            message: 'Quiz generation had a formatting issue. Please try again.'
+          });
+        }
       }
     }
-
-    if (!Array.isArray(questions) || questions.length === 0) {
-      return res.status(500).json({ message: 'AI returned empty or invalid question list.' });
-    }
-
-    const validated = questions
-      .filter(q =>
-        q && typeof q.q === 'string' &&
-        Array.isArray(q.options) && q.options.length === 4 &&
-        typeof q.answer === 'number' && q.answer >= 0 && q.answer <= 3
-      )
-      .map(q => ({
-        q:           q.q.trim(),
-        options:     q.options.map(o => String(o).trim()),
-        answer:      q.answer,
-        explanation: typeof q.explanation === 'string' ? q.explanation.trim() : ''
-      }));
-
-    if (validated.length === 0) {
-      return res.status(500).json({ message: 'No valid questions in AI response.' });
-    }
-
-    res.json({ questions: validated });
-
   } catch (err) {
     console.error('Server error:', err.message);
-    res.status(500).json({ message: err.message });
+    res.status(500).json({ message: 'Quiz generation is temporarily unavailable. Please try again.' });
   }
 });
 
@@ -257,7 +273,6 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
   console.log('\n✅ BrainBlitz running at http://localhost:' + PORT);
-  console.log('🔑  Gemini key:', GEMINI_API_KEY.slice(0, 8) + '...\n');
 });
 
 function difficultyGuide(diff) {
