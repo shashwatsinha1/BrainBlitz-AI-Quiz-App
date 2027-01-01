@@ -4,6 +4,7 @@ const express = require('express');
 const path    = require('path');
 const admin   = require('firebase-admin');
 const { apiTracker } = require('apitrace-sdk');
+const { waitUntil } = require('@vercel/functions');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -17,7 +18,8 @@ if (APITRACE_API_KEY) {
     app.use(apiTracker({
       apiKey: APITRACE_API_KEY,
       trackerUrl: APITRACE_SERVER_URL,
-      maskIp: true
+      maskIp: true,
+      waitUntil
     }));
   } catch (err) {
     console.error('ApiTrace monitoring could not start:', err.message);
