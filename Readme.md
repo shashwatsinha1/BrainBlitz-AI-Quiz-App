@@ -2,6 +2,8 @@
 
 A full-stack web application that generates dynamic multiple-choice quizzes on any topic using the Gemini AI API.
 
+**🔗 Live Demo:** [brain-blitz-ai-quiz-app.vercel.app](https://brain-blitz-ai-quiz-app.vercel.app)
+
 ## Features
 
 - **AI-generated questions** — Enter any topic and get fresh MCQs instantly
